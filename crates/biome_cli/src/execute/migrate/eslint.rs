@@ -366,8 +366,15 @@ fn resolve_extends(config: &mut eslint_eslint::LegacyConfigData, console: &mut d
         })
         .collect();
     config.extends.clear();
-    for ext in extensions {
+    let local_jsx_boolean_value = config.rules.take_jsx_boolean_value();
+    for mut ext in extensions {
+        if let Some(rule) = ext.rules.take_jsx_boolean_value() {
+            config.rules.merge_jsx_boolean_value(rule);
+        }
         config.merge_with(ext);
+    }
+    if let Some(rule) = local_jsx_boolean_value {
+        config.rules.merge_jsx_boolean_value(rule);
     }
 }
 

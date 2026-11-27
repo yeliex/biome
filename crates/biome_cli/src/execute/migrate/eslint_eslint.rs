@@ -73,10 +73,15 @@ impl FlatConfigObject {
     }
 }
 impl Merge for FlatConfigObject {
-    fn merge_with(&mut self, other: Self) {
+    fn merge_with(&mut self, mut other: Self) {
         self.files.extend(other.files);
         self.ignores.extend(other.ignores);
         self.language_options.merge_with(other.language_options);
+        if let Some(rule) = other.rules.as_mut().and_then(Rules::take_jsx_boolean_value) {
+            self.rules
+                .get_or_insert_with(Default::default)
+                .merge_jsx_boolean_value(rule);
+        }
         self.rules.merge_with(other.rules);
     }
 }
@@ -502,6 +507,9 @@ impl Deserializable for NumberOrString {
 
 #[derive(Debug, Default)]
 pub(crate) struct Rules(pub(crate) rustc_hash::FxHashSet<Rule>);
+
+type JsxBooleanValueConfiguration =
+    RuleConf<eslint_react::JsxBooleanValue, eslint_react::JsxBooleanExceptions>;
 impl Merge for Rules {
     fn merge_with(&mut self, other: Self) {
         self.0.extend(other.0);
@@ -617,24 +625,7 @@ impl Deserializable for Rules {
                             }
                         }
                         "react/jsx-boolean-value" => {
-                            if let Some(conf) =
-                                RuleConf::<_, eslint_react::JsxBooleanExceptions>::deserialize(
-                                    ctx, &value, name,
-                                )
-                            {
-                                if let RuleConf::Options(_, _, exceptions) = &conf
-                                    && (!exceptions.always.is_empty()
-                                        || !exceptions.never.is_empty()
-                                        || exceptions.assume_undefined_is_false)
-                                {
-                                    ctx.report(
-                                        DeserializationDiagnostic::new(
-                                            "Per-prop exceptions and assumeUndefinedIsFalse are ignored when migrating react/jsx-boolean-value.",
-                                        )
-                                        .with_range(value.range())
-                                        .with_custom_severity(biome_diagnostics::Severity::Warning),
-                                    );
-                                }
+                            if let Some(conf) = RuleConf::deserialize(ctx, &value, name) {
                                 result.insert(Rule::ReactJsxBooleanValue(conf));
                             }
                         }
@@ -866,6 +857,31 @@ impl BaseNoUnusedVarsRules {
 }
 
 impl Rules {
+    pub(crate) fn take_jsx_boolean_value(&mut self) -> Option<JsxBooleanValueConfiguration> {
+        let Rule::ReactJsxBooleanValue(configuration) = self
+            .0
+            .extract_if(|rule| matches!(rule, Rule::ReactJsxBooleanValue(_)))
+            .next()?
+        else {
+            return None;
+        };
+        Some(configuration)
+    }
+
+    pub(crate) fn merge_jsx_boolean_value(&mut self, rule: JsxBooleanValueConfiguration) {
+        let previous = self.take_jsx_boolean_value();
+        let rule = match (rule, previous) {
+            (RuleConf::Severity(level), Some(RuleConf::Option(_, mode))) => {
+                RuleConf::Option(level, mode)
+            }
+            (RuleConf::Severity(level), Some(RuleConf::Options(_, mode, options))) => {
+                RuleConf::Options(level, mode, options)
+            }
+            (rule, _) => rule,
+        };
+        self.0.insert(Rule::ReactJsxBooleanValue(rule));
+    }
+
     pub(crate) fn eqeqeq_options(&self) -> Option<(EqeqeqMode, EqeqeqNullOptions)> {
         self.0.iter().find_map(|rule| match rule {
             Rule::Eqeqeq(RuleConf::Option(_, mode)) => Some((*mode, EqeqeqNullOptions::default())),
@@ -1308,9 +1324,7 @@ pub(crate) enum Rule {
     JestConsistentTestIt(RuleConf<eslint_jest::ConsistentTestItOptions>),
     Jsxa11yArioaRoles(RuleConf<Box<eslint_jsxa11y::AriaRoleOptions>>),
     ReactForbidElements(RuleConf<eslint_react::ForbidElementsOptions>),
-    ReactJsxBooleanValue(
-        RuleConf<eslint_react::JsxBooleanValue, eslint_react::JsxBooleanExceptions>,
-    ),
+    ReactJsxBooleanValue(JsxBooleanValueConfiguration),
     TypeScriptArrayType(RuleConf<eslint_typescript::ArrayTypeOptions>),
     TypeScriptConsistentTypeImports(RuleConf<eslint_typescript::ConsistentTypeImportsOptions>),
     TypeScriptExplicitMemberAccessibility(

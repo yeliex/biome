@@ -44,9 +44,9 @@ expression: booleanProps.jsonc
 
 # Diagnostics
 ```
-booleanProps.jsonc:6:7 migrate  DEPRECATED  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+booleanProps.jsonc:6:7 configuration ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  ! This lint rule has been renamed to useConsistentBooleanProps.
+  ! Review this setting and configure style.useConsistentBooleanProps manually to preserve JSX boolean prop checks.
   
     4 │     "style": {
     5 │       // Keep this convention for existing components.
@@ -85,9 +85,9 @@ booleanProps.jsonc:14:22 migrate  FIXABLE  ━━━━━━━━━━━━�
 ```
 
 ```
-booleanProps.jsonc:20:9 migrate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+booleanProps.jsonc:20:9 configuration ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  ! This lint rule has been renamed to useConsistentBooleanProps.
+  ! Review this setting and configure style.useConsistentBooleanProps manually to preserve JSX boolean prop checks.
   
     18 │       "includes": ["**/*.tsx"],
     19 │       "linter": { "rules": { "style": {
@@ -96,22 +96,13 @@ booleanProps.jsonc:20:9 migrate  FIXABLE  ━━━━━━━━━━━━�
     21 │       } } }
     22 │     },
   
-  i Safe fix: Rename the lint rule.
-  
-    18 18 │         "includes": ["**/*.tsx"],
-    19 19 │         "linter": { "rules": { "style": {
-    20    │ - ········"noImplicitBoolean":·{·"level":·"error",·"fix":·"none",·"options":·{}·}
-       20 │ + ········"useConsistentBooleanProps":·{·"level":·"error",·"fix":·"none",·"options":·{"mode":·"explicit"}·}
-    21 21 │         } } }
-    22 22 │       },
-  
 
 ```
 
 ```
-booleanProps.jsonc:26:9 migrate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+booleanProps.jsonc:26:9 configuration ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  ! This lint rule has been renamed to useConsistentBooleanProps.
+  ! Review this setting and configure style.useConsistentBooleanProps manually to preserve JSX boolean prop checks.
   
     24 │       "includes": ["legacy/**"],
     25 │       "linter": { "rules": { "style": {
@@ -120,23 +111,13 @@ booleanProps.jsonc:26:9 migrate  FIXABLE  ━━━━━━━━━━━━�
     27 │         "useConsistentBooleanProps": "warn"
     28 │       } } }
   
-  i Safe fix: Rename the lint rule.
-  
-    24 24 │         "includes": ["legacy/**"],
-    25 25 │         "linter": { "rules": { "style": {
-    26    │ - ········"noImplicitBoolean":·"off",
-    27    │ - ········"useConsistentBooleanProps":·"warn"
-       26 │ + ········"useConsistentBooleanProps":·"warn"
-    28 27 │         } } }
-    29 28 │       },
-  
 
 ```
 
 ```
-booleanProps.jsonc:32:41 migrate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+booleanProps.jsonc:32:41 configuration ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  ! This lint rule has been renamed to useConsistentBooleanProps.
+  ! Review this setting and configure style.useConsistentBooleanProps manually to preserve JSX boolean prop checks.
   
     30 │     {
     31 │       "includes": ["**/*.test.jsx"],
@@ -144,15 +125,6 @@ booleanProps.jsonc:32:41 migrate  FIXABLE  ━━━━━━━━━━━━�
        │                                         ^^^^^^^^^^^^^^^^^^^
     33 │     }
     34 │   ]
-  
-  i Safe fix: Rename the lint rule.
-  
-    30 30 │       {
-    31 31 │         "includes": ["**/*.test.jsx"],
-    32    │ - ······"linter":·{·"rules":·{·"style":·{·"noImplicitBoolean":·"off"·}·}·}
-       32 │ + ······"linter":·{·"rules":·{·"style":·{·"useConsistentBooleanProps":·{"level":·"off"·,·"options":·{"mode":·"explicit"}}}·}·}
-    33 33 │       }
-    34 34 │     ]
   
 
 ```

@@ -20,7 +20,7 @@ pub fn generate_group_struct(
     let mut rule_enabled_check_line = Vec::new();
     let mut rule_disabled_check_line = Vec::new();
     let mut get_rule_configuration_line = Vec::new();
-    let mut rule_identifiers = Vec::new();
+    let mut group_severity_fields = Vec::new();
     let mut preset_rules_map: BTreeMap<String, Vec<TokenStream>> = BTreeMap::new();
 
     for (index, (rule, metadata)) in rules.iter().enumerate() {
@@ -158,7 +158,12 @@ pub fn generate_group_struct(
             #rule => self.#rule_identifier.as_ref().map(|conf| (conf.level(), conf.get_options()))
         });
 
-        rule_identifiers.push(rule_identifier);
+        if group == "style" && *rule == "useConsistentBooleanProps" {
+            // The deprecated rule handles whole-group selection until it is removed.
+            group_severity_fields.push(quote! { #rule_identifier: None });
+        } else {
+            group_severity_fields.push(quote! { #rule_identifier: Some(value.into()) });
+        }
     }
 
     // Generate per-preset constants and match arms for preset_as_filters.
@@ -461,7 +466,7 @@ pub fn generate_group_struct(
                     Self {
                         recommended: None,
                         preset: None,
-                        #( #rule_identifiers: Some(value.into()), )*
+                        #( #group_severity_fields, )*
                     }
                 }
             }

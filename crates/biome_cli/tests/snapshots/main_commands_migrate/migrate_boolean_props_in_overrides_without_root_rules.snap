@@ -1,0 +1,61 @@
+---
+source: crates/biome_cli/tests/snap_test.rs
+expression: redactor(content)
+---
+## Command
+
+```shell
+biome migrate --write
+```
+
+## `biome.json`
+
+```json
+{
+  "root": false,
+  "overrides": [
+    {
+      "includes": ["src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useConsistentBooleanProps": {
+              "level": "warn",
+              "options": { "mode": "explicit" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/**/*.test.jsx"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useConsistentBooleanProps": {
+              "level": "off",
+              "options": { "mode": "explicit" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["vendor/**"],
+      "linter": { "rules": { "style": { "noImplicitBoolean": null } } }
+    }
+  ]
+}
+```
+
+# Emitted Messages
+
+```block
+configuration ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Migration results:
+  
+  - biome.json: configuration successfully migrated.
+  
+
+```

@@ -7,7 +7,8 @@ expression: booleanPropsPromotion.jsonc
 {
   "linter": {
     "rules": {
-      "nursery": { "useConsistentBooleanProps": { "level": "warn", "options": { "mode": null } } }
+      "nursery": { "useConsistentBooleanProps": { "level": "warn", "options": { "mode": null } } },
+      "style": { "useConsistentBooleanProps": null }
     }
   },
   "overrides": [
@@ -28,39 +29,40 @@ booleanPropsPromotion.jsonc:4:20 migrate  FIXABLE  ━━━━━━━━━�
   
     2 │   "linter": {
     3 │     "rules": {
-  > 4 │       "nursery": { "useConsistentBooleanProps": { "level": "warn", "options": { "mode": null } } }
+  > 4 │       "nursery": { "useConsistentBooleanProps": { "level": "warn", "options": { "mode": null } } },
       │                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    5 │     }
-    6 │   },
+    5 │       "style": { "useConsistentBooleanProps": null }
+    6 │     }
   
   i Safe fix: Move the lint rule.
   
      2  2 │     "linter": {
      3  3 │       "rules": {
-     4    │ - ······"nursery":·{·"useConsistentBooleanProps":·{·"level":·"warn",·"options":·{·"mode":·null·}·}·}
+     4    │ - ······"nursery":·{·"useConsistentBooleanProps":·{·"level":·"warn",·"options":·{·"mode":·null·}·}·},
+     5    │ - ······"style":·{·"useConsistentBooleanProps":·null·}
         4 │ + ······"nursery":·{·},
-        5 │ + ······"style":·{·"useConsistentBooleanProps":·{·"level":·"warn",·"options":·{·"mode":·null·}·}··}
-     5  6 │       }
-     6  7 │     },
+        5 │ + ······"style":·{·"useConsistentBooleanProps":·{·"level":·"warn",·"options":·{·"mode":·null·}·}·}
+     6  6 │       }
+     7  7 │     },
   
 
 ```
 
 ```
-booleanPropsPromotion.jsonc:10:41 migrate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+booleanPropsPromotion.jsonc:11:41 migrate  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
   ! This lint rule has been renamed to useConsistentBooleanProps.
   
-     8 │     {
-     9 │       "includes": ["**/*.test.jsx"],
-  > 10 │       "linter": { "rules": { "style": { "noImplicitBoolean": "off" } } }
+     9 │     {
+    10 │       "includes": ["**/*.test.jsx"],
+  > 11 │       "linter": { "rules": { "style": { "noImplicitBoolean": "off" } } }
        │                                         ^^^^^^^^^^^^^^^^^^^
-    11 │     }
-    12 │   ]
+    12 │     }
+    13 │   ]
   
   i Safe fix: Rename the lint rule.
   
-    10 │ ······"linter":·{·"rules":·{·"style":·{·"noImplicitBoolean":·"off"·}·}·}
+    11 │ ······"linter":·{·"rules":·{·"style":·{·"noImplicitBoolean":·"off"·}·}·}
        │                                         ---------------------------     
 
 ```

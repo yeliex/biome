@@ -31,6 +31,72 @@ fn migrate_config_up_to_date() {
 }
 
 #[test]
+fn migrate_boolean_props_in_overrides_without_root_rules() {
+    let fs = MemoryFileSystem::default();
+    let mut console = BufferConsole::default();
+    fs.insert(
+        Utf8Path::new("biome.json").into(),
+        br#"{
+            "overrides": [
+                {
+                    "includes": ["src/**"],
+                    "linter": { "rules": {
+                        "style": { "noImplicitBoolean": "warn", "useConsistentBooleanProps": null }
+                    } }
+                },
+                {
+                    "includes": ["src/**/*.test.jsx"],
+                    "linter": { "rules": { "style": { "noImplicitBoolean": "off" } } }
+                },
+                {
+                    "includes": ["vendor/**"],
+                    "linter": { "rules": { "style": { "noImplicitBoolean": null } } }
+                }
+            ]
+        }"#,
+    );
+    let (fs, result) = run_cli(
+        fs,
+        &mut console,
+        Args::from(["migrate", "--write"].as_slice()),
+    );
+    assert!(result.is_ok(), "{result:?}");
+    assert_cli_snapshot(SnapshotPayload::new(
+        module_path!(),
+        "migrate_boolean_props_in_overrides_without_root_rules",
+        fs,
+        console,
+        result,
+    ));
+}
+
+#[test]
+fn migrate_boolean_props_reports_manual_group_migration() {
+    let mut fs = TemporaryFs::new("migrate_boolean_props_reports_manual_group_migration");
+    let mut console = BufferConsole::default();
+    let path = Utf8Path::new("biome.json");
+    let configuration = r#"{
+        "organizeImports": { "enabled": true },
+        "linter": { "rules": { "nursery": "warn", "style": { "noImplicitBoolean": "off" } } }
+    }"#;
+    fs.create_file(path.as_str(), configuration);
+    let result = run_cli_with_dyn_fs(
+        Box::new(fs.create_os()),
+        &mut console,
+        Args::from(["migrate", "--write"].as_slice()),
+    );
+    assert!(result.is_ok(), "{result:?}");
+    let fs = fs.create_mem();
+    assert_cli_snapshot(SnapshotPayload::new(
+        module_path!(),
+        "migrate_boolean_props_reports_manual_group_migration",
+        fs,
+        console,
+        result,
+    ));
+}
+
+#[test]
 fn missing_configuration_file() {
     let fs = MemoryFileSystem::default();
     let mut console = BufferConsole::default();

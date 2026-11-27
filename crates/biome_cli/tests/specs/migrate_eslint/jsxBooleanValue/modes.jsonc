@@ -1,10 +1,10 @@
 {
   "biome": {},
   "eslint": {
-    "rules": { "react/jsx-boolean-value": ["warn", "always"] },
+    "rules": { "react/jsx-boolean-value": ["warn", "never"] },
     "overrides": [
-      { "files": ["explicit/*.jsx"], "rules": { "react/jsx-boolean-value": "error" } },
-      { "files": ["implicit/*.jsx"], "rules": { "react/jsx-boolean-value": ["warn", "never"] } }
+      { "files": ["implicit/*.jsx"], "rules": { "react/jsx-boolean-value": "error" } },
+      { "files": ["explicit/*.jsx"], "rules": { "react/jsx-boolean-value": ["warn", "always"] } }
     ]
   }
 }

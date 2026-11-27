@@ -15,7 +15,8 @@ declare_lint_rule! {
     ///
     /// In JSX, `<Foo bar />` and `<Foo bar={true} />` are equivalent.
     /// Run `biome migrate --write` to move an existing nursery configuration to `style`.
-    /// If `style` is set to a group-wide severity such as `"off"`, move the rule settings manually.
+    /// If you enabled the entire nursery group, enable this rule under `style` to keep checking JSX boolean props.
+    /// If `style` uses a group-wide severity, move the rule settings manually.
     ///
     /// ## Examples
     ///
@@ -48,7 +49,7 @@ declare_lint_rule! {
     /// ## Migrating from ESLint
     ///
     /// `biome migrate eslint --include-inspired` maps `react/jsx-boolean-value` to this rule.
-    /// It preserves the severity and maps `"always"` to `"explicit"` and `"never"` to `"implicit"`.
+    /// It preserves the severity and maps `"always"` to `"explicit"` and the ESLint default `"never"` to `"implicit"`.
     /// Per-prop exceptions and `assumeUndefinedIsFalse` are not migrated.
     pub UseConsistentBooleanProps {
         version: "next",

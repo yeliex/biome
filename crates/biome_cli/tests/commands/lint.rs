@@ -2962,12 +2962,12 @@ fn lint_only_style_uses_replacement_boolean_rule() {
     fs.insert(Utf8Path::new("biome.json").into(), br#"{"linter":{"rules":{"style":{"useConsistentBooleanProps":{"level":"warn","options":{"mode":"implicit"}}}}}}"#);
     fs.insert(
         Utf8Path::new("props.jsx").into(),
-        b"<Foo enabled={true} />;",
+        b"<Foo enabled={true} checked />;",
     );
     let (fs, result) = run_cli(
         fs,
         &mut console,
-        Args::from(["lint", "--only=style", "--write", "props.jsx"].as_slice()),
+        Args::from(["lint", "--only=style", "props.jsx"].as_slice()),
     );
     assert!(result.is_ok(), "{result:?}");
     assert_cli_snapshot(SnapshotPayload::new(

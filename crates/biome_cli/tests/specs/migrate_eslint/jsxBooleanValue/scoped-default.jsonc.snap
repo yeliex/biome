@@ -1,0 +1,92 @@
+---
+source: crates/biome_cli/src/execute/migrate/eslint_to_biome.rs
+expression: scoped-default.jsonc
+---
+## ESLint Config
+
+```json
+{
+	"overrides": [
+		{
+			"files": ["src/explicit/*.jsx"],
+			"rules": { "react/jsx-boolean-value": ["warn", "always"] }
+		},
+		{
+			"files": ["src/**/*.jsx"],
+			"rules": { "react/jsx-boolean-value": "error" }
+		}
+	]
+}
+
+```
+
+## Biome Config Before Migration
+
+```json
+{
+	"linter": {
+		"rules": {
+			"style": {
+				"useConsistentBooleanProps": {
+					"level": "warn",
+					"options": { "mode": "explicit" }
+				}
+			}
+		}
+	}
+}
+
+```
+
+## Biome Config After Migration
+
+```json
+{
+	"linter": {
+		"rules": {
+			"preset": "none",
+			"style": {
+				"useConsistentBooleanProps": {
+					"level": "warn",
+					"options": { "mode": "explicit" }
+				}
+			}
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["src/**/*.jsx"],
+			"linter": {
+				"rules": {
+					"style": {
+						"useConsistentBooleanProps": {
+							"level": "off",
+							"options": { "mode": "implicit" }
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/explicit/*.jsx"],
+			"linter": {
+				"rules": {
+					"style": {
+						"useConsistentBooleanProps": {
+							"level": "warn",
+							"options": { "mode": "explicit" }
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/**/*.jsx"],
+			"linter": {
+				"rules": { "style": { "useConsistentBooleanProps": "error" } }
+			}
+		}
+	]
+}
+
+```

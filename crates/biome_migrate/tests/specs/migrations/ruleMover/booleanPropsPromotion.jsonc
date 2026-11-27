@@ -1,7 +1,8 @@
 {
   "linter": {
     "rules": {
-      "nursery": { "useConsistentBooleanProps": { "level": "warn", "options": { "mode": null } } }
+      "nursery": { "useConsistentBooleanProps": { "level": "warn", "options": { "mode": null } } },
+      "style": { "useConsistentBooleanProps": null }
     }
   },
   "overrides": [

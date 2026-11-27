@@ -15,6 +15,7 @@ declare_lint_rule! {
     ///
     /// Use [`useConsistentBooleanProps`](https://biomejs.dev/linter/rules/use-consistent-boolean-props/) with `mode: "explicit"` instead.
     /// Run `biome migrate --write` to update existing configurations.
+    /// Check any remaining settings manually when configurations extend other files or use overlapping overrides.
     ///
     /// ## Examples
     ///

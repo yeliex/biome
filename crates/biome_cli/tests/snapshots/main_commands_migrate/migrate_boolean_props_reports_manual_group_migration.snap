@@ -1,0 +1,46 @@
+---
+source: crates/biome_cli/tests/snap_test.rs
+expression: redactor(content)
+---
+## Command
+
+```shell
+biome migrate --write
+```
+
+## `biome.json`
+
+```json
+{
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "rules": { "nursery": "warn", "style": { "noImplicitBoolean": "off" } }
+  }
+}
+```
+
+# Emitted Messages
+
+```block
+<TEMP_DIR>/migrate_boolean_props_reports_manual_group_migration/biome.json:3:32 configuration ━━━━━━━━━━━━━━━━━━━━
+
+  ! Review this setting and configure style.useConsistentBooleanProps manually to preserve JSX boolean prop checks.
+  
+    1 │ {
+    2 │         "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  > 3 │         "linter": { "rules": { "nursery": "warn", "style": { "noImplicitBoolean": "off" } } }
+      │                                ^^^^^^^^^
+    4 │     }
+  
+
+```
+
+```block
+configuration ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i Migration results:
+  
+  - <TEMP_DIR>/migrate_boolean_props_reports_manual_group_migration/biome.json: configuration needs manual migration.
+  
+
+```

@@ -28,7 +28,18 @@ impl Rules {
         let old = RuleFilter::Rule("style", "noImplicitBoolean");
         // Prefer an explicitly configured replacement. Enabling the whole group preserves the old behavior.
         match &self.style {
-            Some(SeverityOrGroup::Group(group)) if group.use_consistent_boolean_props.is_some() => {
+            Some(SeverityOrGroup::Group(group))
+                if group
+                    .use_consistent_boolean_props
+                    .as_ref()
+                    .is_some_and(|rule| {
+                        rule.is_enabled()
+                            || !group
+                                .no_implicit_boolean
+                                .as_ref()
+                                .is_some_and(|old| old.is_enabled())
+                    }) =>
+            {
                 Some(old)
             }
             Some(SeverityOrGroup::Group(group)) if group.no_implicit_boolean.is_some() => {
@@ -83,6 +94,9 @@ fn boolean_props_requires_opt_in_with_the_recommended_preset() {
 
     rules.style = Some(SeverityOrGroup::Group(Style {
         no_implicit_boolean: Some(RuleFixConfiguration::Plain(RulePlainConfiguration::Warn)),
+        use_consistent_boolean_props: Some(RuleFixConfiguration::Plain(
+            RulePlainConfiguration::Off,
+        )),
         ..Style::default()
     }));
     assert!(rules.as_enabled_rules().contains(&old));
@@ -96,6 +110,28 @@ fn boolean_props_requires_opt_in_with_the_recommended_preset() {
     }));
     assert!(!rules.as_enabled_rules().contains(&old));
     assert!(rules.as_enabled_rules().contains(&new));
+}
+
+#[test]
+#[cfg(feature = "lang_js")]
+fn boolean_props_respects_a_scoped_disable_with_style_enabled() {
+    use super::{GroupPlainConfiguration, RuleFixConfiguration, RulePlainConfiguration};
+    use biome_deserialize::Merge;
+
+    let mut rules = Rules {
+        style: Some(SeverityOrGroup::Plain(GroupPlainConfiguration::Warn)),
+        ..Rules::default()
+    };
+    rules.merge_with(Rules {
+        style: Some(SeverityOrGroup::Group(Style {
+            no_implicit_boolean: Some(RuleFixConfiguration::Plain(RulePlainConfiguration::Off)),
+            ..Style::default()
+        })),
+        ..Rules::default()
+    });
+    let enabled = rules.as_enabled_rules();
+    assert!(!enabled.contains(&RuleFilter::Rule("style", "noImplicitBoolean")));
+    assert!(!enabled.contains(&RuleFilter::Rule("style", "useConsistentBooleanProps")));
 }
 
 pub type LinterEnabled = Bool<true>;

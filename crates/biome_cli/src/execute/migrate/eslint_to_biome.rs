@@ -11,6 +11,9 @@ use biome_configuration::{self as biome_config};
 use biome_console::markup;
 use biome_deserialize::Merge;
 use biome_diagnostics::Location;
+use biome_rule_options::use_consistent_boolean_props::{
+    BooleanPropMode, UseConsistentBooleanPropsOptions,
+};
 use biome_rule_options::{no_js_restricted_properties, no_restricted_globals, no_unused_variables};
 use indexmap::IndexMap;
 use rustc_hash::{FxBuildHasher, FxHashMap};
@@ -42,6 +45,7 @@ pub(crate) struct MigrationResults {
     pub(crate) nursery: BTreeSet<EslintRuleName>,
     pub(crate) migrated: BTreeSet<EslintRuleName>,
     pub(crate) unsupported: BTreeMap<EslintRuleName, UnsupportedRuleReason>,
+    ignored_jsx_boolean_options: bool,
 }
 impl MigrationResults {
     pub(crate) fn add(&mut self, sourced_rule: &str, status: RuleMigrationResult) {
@@ -139,6 +143,12 @@ impl biome_diagnostics::Diagnostic for MigrationResults {
     }
 
     fn advices(&self, visitor: &mut dyn biome_diagnostics::Visit) -> std::io::Result<()> {
+        if self.ignored_jsx_boolean_options {
+            visitor.record_log(
+                biome_diagnostics::LogCategory::Warn,
+                &markup! { "Per-prop exceptions and assumeUndefinedIsFalse are ignored when migrating react/jsx-boolean-value." },
+            )?;
+        }
         if !self.migrated.is_empty() && self.migrated.len() != self.rule_count() {
             visitor.record_log(
                 biome_diagnostics::LogCategory::Info,
@@ -511,9 +521,91 @@ pub(crate) fn merge_biome_config_with_eslint(
     eslint_config: eslint_eslint::AnyConfigData,
     options: &MigrationOptions,
 ) -> (biome_config::Configuration, MigrationResults) {
-    let (eslint_biome_config, results) = eslint_config.into_biome_config(options);
+    let (mut eslint_biome_config, results) = eslint_config.into_biome_config(options);
+    if let Some(rules) = eslint_biome_config
+        .linter
+        .as_mut()
+        .and_then(|linter| linter.rules.as_mut())
+    {
+        match jsx_boolean_rule(rules) {
+            Some(biome_config::RuleFixConfiguration::Plain(level)) => {
+                set_jsx_boolean_mode(rules, *level, BooleanPropMode::Implicit);
+            }
+            None if let Some(overrides) = &mut eslint_biome_config.overrides => {
+                let mut defaults = Vec::new();
+                let mut has_earlier_mode = false;
+                for pattern in &mut overrides.0 {
+                    let Some(rules) = pattern
+                        .linter
+                        .as_mut()
+                        .and_then(|linter| linter.rules.as_mut())
+                    else {
+                        continue;
+                    };
+                    match jsx_boolean_rule(rules) {
+                        Some(biome_config::RuleFixConfiguration::Plain(level))
+                            if *level != biome_config::RulePlainConfiguration::Off =>
+                        {
+                            if has_earlier_mode {
+                                // Set a fallback before earlier scopes can supply their explicit mode.
+                                let mut rules = biome_config::Rules::default();
+                                set_jsx_boolean_mode(
+                                    &mut rules,
+                                    biome_config::RulePlainConfiguration::Off,
+                                    BooleanPropMode::Implicit,
+                                );
+                                defaults.push(biome_config::OverridePattern {
+                                    includes: pattern.includes.clone(),
+                                    linter: Some(biome_config::OverrideLinterConfiguration {
+                                        rules: Some(rules),
+                                        ..Default::default()
+                                    }),
+                                    ..Default::default()
+                                });
+                            } else {
+                                set_jsx_boolean_mode(rules, *level, BooleanPropMode::Implicit);
+                            }
+                        }
+                        Some(biome_config::RuleFixConfiguration::WithOptions(_)) => {
+                            has_earlier_mode = true
+                        }
+                        _ => {}
+                    }
+                }
+                overrides.0.splice(0..0, defaults);
+            }
+            _ => {}
+        }
+    }
     biome_config.merge_with(eslint_biome_config);
     (biome_config, results)
+}
+
+fn jsx_boolean_rule(
+    rules: &biome_config::Rules,
+) -> Option<&biome_config::RuleFixConfiguration<UseConsistentBooleanPropsOptions>> {
+    let biome_config::analyzer::SeverityOrGroup::Group(style) = rules.style.as_ref()? else {
+        return None;
+    };
+    style.use_consistent_boolean_props.as_ref()
+}
+
+fn set_jsx_boolean_mode(
+    rules: &mut biome_config::Rules,
+    level: biome_config::RulePlainConfiguration,
+    mode: BooleanPropMode,
+) {
+    rules
+        .style
+        .get_or_insert_with(Default::default)
+        .unwrap_group_as_mut()
+        .use_consistent_boolean_props = Some(biome_config::RuleFixConfiguration::WithOptions(
+        biome_config::RuleWithFixOptions {
+            level,
+            fix: None,
+            options: UseConsistentBooleanPropsOptions { mode: Some(mode) },
+        },
+    ));
 }
 
 impl eslint_eslint::FlatConfigData {
@@ -1043,8 +1135,6 @@ fn migrate_eslint_rule(
         }
         eslint_eslint::Rule::ReactJsxBooleanValue(conf) => {
             if migrate_eslint_any_rule(rules, &name, conf.severity(), opts, results)
-                && let eslint_eslint::RuleConf::Option(_, mode)
-                | eslint_eslint::RuleConf::Options(_, mode, _) = conf
                 && let Some(rule) = rules.style.as_mut().and_then(|group| {
                     group
                         .unwrap_group_as_mut()
@@ -1052,11 +1142,18 @@ fn migrate_eslint_rule(
                         .as_mut()
                 })
             {
-                *rule = biome_config::RuleFixConfiguration::WithOptions(biome_config::RuleWithFixOptions {
-                    level: rule.level(),
-                    fix: None,
-                    options: biome_rule_options::use_consistent_boolean_props::UseConsistentBooleanPropsOptions { mode: Some(mode.into()) },
-                });
+                let mode = match conf {
+                    eslint_eslint::RuleConf::Option(_, mode) => mode,
+                    eslint_eslint::RuleConf::Options(_, mode, options) => {
+                        results.ignored_jsx_boolean_options |= !options.always.is_empty()
+                            || !options.never.is_empty()
+                            || options.assume_undefined_is_false;
+                        mode
+                    }
+                    _ => return,
+                };
+                let level = rule.level();
+                set_jsx_boolean_mode(rules, level, mode.into());
             }
         }
         eslint_eslint::Rule::ReactForbidElements(conf) => {
@@ -1607,22 +1704,22 @@ mod tests {
     }
 
     #[test]
-    fn jsx_boolean_value_keeps_mode_and_warns_about_exceptions() {
-        let (rules, diagnostics) = biome_deserialize::json::deserialize_from_json_str::<Rules>(
-            r#"{"react/jsx-boolean-value": ["warn", "never", {"always": ["disabled"]}]}"#,
+    fn jsx_boolean_value_warns_about_inherited_exceptions() {
+        let config = biome_deserialize::json::deserialize_from_json_str::<LegacyConfigData>(
+            r#"{
+                "rules": {"react/jsx-boolean-value": ["off", "never", {"always": ["disabled"]}]},
+                "overrides": [{"files": ["src/*.jsx"], "rules": {"react/jsx-boolean-value": "warn"}}]
+            }"#,
             Default::default(),
             "",
         )
-        .consume();
-        assert!(matches!(
-            rules.unwrap().iter().next(),
-            Some(Rule::ReactJsxBooleanValue(RuleConf::Options(
-                Severity::Warn,
-                super::super::eslint_react::JsxBooleanValue::Never,
-                _
-            )))
-        ));
-        assert_eq!(diagnostics.len(), 1);
+        .into_deserialized()
+        .unwrap();
+        let (_, results) = config.into_biome_config(&MigrationOptions {
+            include_inspired: true,
+            ..Default::default()
+        });
+        assert!(results.ignored_jsx_boolean_options);
     }
 
     #[test]

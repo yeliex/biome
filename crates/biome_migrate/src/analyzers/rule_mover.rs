@@ -86,14 +86,26 @@ impl Rule for RuleMover {
         };
         let mut result: Vec<Self::State> = Vec::new();
         for group_elt in rules.json_member_list().into_iter().flatten() {
-            let Ok(AnyJsonValue::JsonObjectValue(group_rules)) = group_elt.value() else {
-                continue;
-            };
             let Some(group_name) = group_elt
                 .name()
                 .ok()
                 .and_then(|name| name.inner_string_text())
             else {
+                continue;
+            };
+            let Ok(AnyJsonValue::JsonObjectValue(group_rules)) = group_elt.value() else {
+                if is_linter_rules
+                    && group_name.text() == "nursery"
+                    && boolean_props_rule(&rules, "style").is_none()
+                    && nursery_group_is_enabled(&rules)
+                {
+                    result.push(State {
+                        rule_node: group_elt,
+                        new_rule_name: AnyRule::Lint(RuleName::UseConsistentBooleanProps),
+                        old_group_name: Some(AnyGroup::Lint(RuleGroup::Nursery)),
+                        old_rule_name: None,
+                    });
+                }
                 continue;
             };
             if is_linter_rules {
@@ -131,16 +143,10 @@ impl Rule for RuleMover {
                     {
                         // Move the nursery settings first so the old rule's explicit mode cannot overwrite them.
                         if new_rule == RuleName::UseConsistentBooleanProps
-                            && rules
-                                .find_member("nursery")
-                                .and_then(|group| {
-                                    group
-                                        .value()
-                                        .ok()?
-                                        .as_json_object_value()?
-                                        .find_member(new_rule.as_str())
-                                })
-                                .is_some()
+                            && (matches!(rule_node.value(), Ok(AnyJsonValue::JsonNullValue(_)))
+                                || boolean_props_rule(&rules, "nursery").is_some()
+                                || (nursery_group_is_enabled(&rules)
+                                    && boolean_props_rule(&rules, "style").is_none()))
                         {
                             continue;
                         }
@@ -194,7 +200,16 @@ impl Rule for RuleMover {
         result.into()
     }
 
-    fn diagnostic(_ctx: &RuleContext<Self>, state: &Self::State) -> Option<RuleDiagnostic> {
+    fn diagnostic(ctx: &RuleContext<Self>, state: &Self::State) -> Option<RuleDiagnostic> {
+        if state.new_rule_name == AnyRule::Lint(RuleName::UseConsistentBooleanProps)
+            && boolean_props_migration(ctx, state).is_none()
+        {
+            return Some(RuleDiagnostic::new(
+                category!("configuration"),
+                state.rule_node.name().ok()?.range(),
+                "Review this setting and configure style.useConsistentBooleanProps manually to preserve JSX boolean prop checks.",
+            ));
+        }
         let rule_kind = if matches!(state.new_rule_name, AnyRule::Lint(_)) {
             "lint rule"
         } else {
@@ -227,51 +242,70 @@ impl Rule for RuleMover {
     }
 
     fn action(ctx: &RuleContext<Self>, state: &Self::State) -> Option<MigrationAction> {
-        let node = ctx.query();
-        let rules = node.value().ok()?;
+        let rules = ctx.query().value().ok()?;
         let rules = rules.as_json_object_value()?;
-        let old_rules_list = rules.json_member_list();
         let mut mutation = ctx.root().begin();
-        let mut keep_inherited_boolean_props = false;
-        if state.old_rule_name == Some("noImplicitBoolean") {
-            let root = ctx.root().value().ok()?;
-            let root = root.as_json_object_value()?;
-            let root_rules = linter_rules(root);
-            let root_replacement = root_rules.as_ref().and_then(|rules| {
-                object_member(rules, "nursery")
-                    .and_then(|group| group.find_member("useConsistentBooleanProps"))
-                    .or_else(|| {
-                        object_member(rules, "style")?.find_member("useConsistentBooleanProps")
-                    })
-            });
-            let is_override = root_rules
-                .as_ref()
-                .is_some_and(|root_rules| root_rules != rules);
-            // Resolve scoped disables before a root rename makes the replacement look pre-existing.
-            if !is_override
-                && root_replacement.is_none()
-                && root
-                    .find_member("overrides")
-                    .and_then(|member| member.value().ok())
-                    .and_then(|value| value.as_json_array_value().cloned())
-                    .is_some_and(|overrides| {
-                        overrides.elements().into_iter().flatten().any(|value| {
-                            let old_rule = value
-                                .as_json_object_value()
-                                .and_then(linter_rules)
-                                .and_then(|rules| object_member(&rules, "style"))
-                                .and_then(|style| style.find_member("noImplicitBoolean"));
-                            old_rule.is_some_and(boolean_rule_is_off)
-                        })
-                    })
-            {
-                return None;
+        if state.old_rule_name == Some("noImplicitBoolean")
+            && state.old_group_name.is_none()
+            && let Some(scopes) = legacy_only_boolean_scopes(ctx)
+            && legacy_boolean_props_rule(rules).as_ref() == Some(&state.rule_node)
+        {
+            for scope in scopes {
+                let Some(rule_node) = legacy_boolean_props_rule(&scope) else {
+                    continue;
+                };
+                let state = State {
+                    rule_node,
+                    ..*state
+                };
+                mutation.replace_node(
+                    scope.json_member_list(),
+                    Self::move_rule(&scope, &state, false)?,
+                );
             }
-            keep_inherited_boolean_props = is_override
-                && root_replacement.is_some_and(|rule| !boolean_rule_is_off(rule))
-                && boolean_rule_is_off(state.rule_node.clone());
+        } else {
+            let keep_inherited_boolean_props =
+                if state.new_rule_name == AnyRule::Lint(RuleName::UseConsistentBooleanProps) {
+                    boolean_props_migration(ctx, state)?
+                } else {
+                    false
+                };
+            mutation.replace_node(
+                rules.json_member_list(),
+                Self::move_rule(rules, state, keep_inherited_boolean_props)?,
+            );
         }
 
+        let rule_kind = if matches!(state.new_rule_name, AnyRule::Lint(_)) {
+            "lint rule"
+        } else {
+            "assist action"
+        };
+        let action_to_perform = if state.old_group_name.is_none() {
+            "Rename"
+        } else if state.old_rule_name.is_none() {
+            "Move"
+        } else {
+            "Move and rename"
+        };
+        Some(MigrationAction::new(
+            ctx.metadata().action_category(ctx.category(), ctx.group()),
+            ctx.metadata().applicability(),
+            markup! {
+                {action_to_perform}" the "{rule_kind}"."
+            },
+            mutation,
+        ))
+    }
+}
+
+impl RuleMover {
+    fn move_rule(
+        rules: &JsonObjectValue,
+        state: &State,
+        keep_inherited_boolean_props: bool,
+    ) -> Option<JsonMemberList> {
+        let old_rules_list = rules.json_member_list();
         // If the rule is moved or renamed
         let rule_node = state.rule_node.clone();
         // Rename the rule
@@ -314,6 +348,14 @@ impl Rule for RuleMover {
                 last_has_separator = trailing_separator.is_some();
                 if let Some(name) = node.name().ok().and_then(|name| name.inner_string_text()) {
                     if name.text() == new_rule_name {
+                        if state.new_rule_name == AnyRule::Lint(RuleName::UseConsistentBooleanProps)
+                            && (matches!(node.value(), Ok(AnyJsonValue::JsonNullValue(_)))
+                                || (state.old_rule_name == Some("noImplicitBoolean")
+                                    && boolean_rule_is_off(node.clone())
+                                    && !boolean_rule_is_off(state.rule_node.clone())))
+                        {
+                            continue;
+                        }
                         // This happens when:
                         // - the rule has already been manually migrated, but the old one was not removed
                         // - several rules are renamed and merged into a same rule.
@@ -454,28 +496,7 @@ impl Rule for RuleMover {
             .collect();
         let new_rules_nodes = new_rules_elements.into_iter().map(|(node, _)| node);
         let new_rules_list = make::json_member_list(new_rules_nodes, new_rules_separators);
-
-        let rule_kind = if matches!(state.new_rule_name, AnyRule::Lint(_)) {
-            "lint rule"
-        } else {
-            "assist action"
-        };
-        let action_to_perform = if state.old_group_name.is_none() {
-            "Rename"
-        } else if state.old_rule_name.is_none() {
-            "Move"
-        } else {
-            "Move and rename"
-        };
-        mutation.replace_node(old_rules_list, new_rules_list);
-        Some(MigrationAction::new(
-            ctx.metadata().action_category(ctx.category(), ctx.group()),
-            ctx.metadata().applicability(),
-            markup! {
-                {action_to_perform}" the "{rule_kind}"."
-            },
-            mutation,
-        ))
+        Some(new_rules_list)
     }
 }
 
@@ -674,6 +695,146 @@ fn object_member(object: &JsonObjectValue, name: &str) -> Option<JsonObjectValue
 
 fn linter_rules(config: &JsonObjectValue) -> Option<JsonObjectValue> {
     object_member(&object_member(config, "linter")?, "rules")
+}
+
+fn boolean_props_override_rules(root: &JsonObjectValue) -> impl Iterator<Item = JsonObjectValue> {
+    root.find_member("overrides")
+        .and_then(|member| member.value().ok())
+        .and_then(|value| value.as_json_array_value().cloned())
+        .into_iter()
+        .flat_map(|overrides| overrides.elements().into_iter().flatten())
+        .filter_map(|value| value.as_json_object_value().and_then(linter_rules))
+}
+
+fn boolean_props_rule(rules: &JsonObjectValue, group: &str) -> Option<JsonMember> {
+    let rule = object_member(rules, group)?.find_member("useConsistentBooleanProps")?;
+    (!matches!(rule.value().ok()?, AnyJsonValue::JsonNullValue(_))).then_some(rule)
+}
+
+fn boolean_props_replacement(rules: &JsonObjectValue) -> Option<JsonMember> {
+    boolean_props_rule(rules, "style").or_else(|| boolean_props_rule(rules, "nursery"))
+}
+
+fn legacy_boolean_props_rule(rules: &JsonObjectValue) -> Option<JsonMember> {
+    let rule = object_member(rules, "style")?.find_member("noImplicitBoolean")?;
+    (!matches!(rule.value().ok()?, AnyJsonValue::JsonNullValue(_))).then_some(rule)
+}
+
+fn nursery_group_is_enabled(rules: &JsonObjectValue) -> bool {
+    rules
+        .find_member("nursery")
+        .and_then(|group| group.value().ok())
+        .and_then(|value| value.as_json_string_value()?.inner_string_text().ok())
+        .is_some_and(|level| matches!(level.text(), "on" | "info" | "warn" | "error"))
+}
+
+fn boolean_props_migration(ctx: &RuleContext<RuleMover>, state: &State) -> Option<bool> {
+    let rules = ctx.query().value().ok()?;
+    let rules = rules.as_json_object_value()?;
+    if state.rule_node.name().ok()?.inner_string_text()?.text() == "nursery"
+        || rules.find_member("style").is_some_and(|style| {
+            style
+                .value()
+                .is_ok_and(|value| value.as_json_object_value().is_none())
+        })
+    {
+        return None;
+    }
+    let root_value = ctx.root().value().ok()?;
+    let root = root_value.as_json_object_value()?;
+    let root_rules = linter_rules(root);
+    let scopes = root_rules
+        .iter()
+        .cloned()
+        .chain(boolean_props_override_rules(root))
+        .collect::<Vec<_>>();
+    let other_scopes = || scopes.iter().filter(|scope| *scope != rules);
+
+    if state.old_rule_name != Some("noImplicitBoolean") {
+        if config_has_extends(root)
+            || scopes
+                .iter()
+                .skip_while(|scope| *scope != rules)
+                .skip(1)
+                .any(|scope| {
+                    ["nursery", "style"].into_iter().any(|group| {
+                        scope.find_member(group).is_some_and(|member| {
+                            member
+                                .value()
+                                .is_ok_and(|value| value.as_json_string_value().is_some())
+                        })
+                    })
+                })
+            || (boolean_rule_is_off(state.rule_node.clone())
+                && other_scopes().any(|scope| legacy_boolean_props_rule(scope).is_some()))
+        {
+            return None;
+        }
+        return Some(false);
+    }
+    if legacy_only_boolean_scopes(ctx).is_some() {
+        return Some(false);
+    }
+    if config_has_extends(root) || nursery_group_is_enabled(rules) {
+        return None;
+    }
+    if root_rules.as_ref() != Some(rules)
+        && boolean_rule_is_off(state.rule_node.clone())
+        && boolean_props_replacement(rules).is_none()
+        && root_rules
+            .as_ref()
+            .and_then(boolean_props_replacement)
+            .is_some_and(|rule| !boolean_rule_is_off(rule))
+        && !other_scopes().any(|scope| legacy_boolean_props_rule(scope).is_some())
+    {
+        return Some(true);
+    }
+    if boolean_props_replacement(rules).is_some()
+        && !other_scopes().any(|scope| {
+            boolean_props_replacement(scope).is_some()
+                || legacy_boolean_props_rule(scope).is_some()
+                || nursery_group_is_enabled(scope)
+        })
+    {
+        return Some(false);
+    }
+    None
+}
+
+fn legacy_only_boolean_scopes(ctx: &RuleContext<RuleMover>) -> Option<Vec<JsonObjectValue>> {
+    let root = ctx.root().value().ok()?;
+    let root = root.as_json_object_value()?;
+    if config_has_extends(root) {
+        return None;
+    }
+    let scopes: Vec<_> = linter_rules(root)
+        .into_iter()
+        .chain(boolean_props_override_rules(root))
+        .collect();
+    scopes
+        .iter()
+        .all(|scope| {
+            boolean_props_replacement(scope).is_none()
+                && !nursery_group_is_enabled(scope)
+                && !scope.find_member("style").is_some_and(|style| {
+                    style
+                        .value()
+                        .is_ok_and(|value| value.as_json_string_value().is_some())
+                })
+        })
+        .then_some(scopes)
+}
+
+fn config_has_extends(root: &JsonObjectValue) -> bool {
+    root.find_member("extends")
+        .and_then(|member| member.value().ok())
+        .is_some_and(|value| match value {
+            AnyJsonValue::JsonArrayValue(extends) => !extends.elements().is_empty(),
+            AnyJsonValue::JsonStringValue(extends) => extends
+                .inner_string_text()
+                .is_ok_and(|text| text.text() == "//"),
+            _ => false,
+        })
 }
 
 fn boolean_rule_is_off(rule: JsonMember) -> bool {

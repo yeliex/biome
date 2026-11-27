@@ -23,7 +23,12 @@ expression: default.jsonc
 	"linter": {
 		"rules": {
 			"preset": "none",
-			"style": { "useConsistentBooleanProps": "warn" }
+			"style": {
+				"useConsistentBooleanProps": {
+					"level": "warn",
+					"options": { "mode": "implicit" }
+				}
+			}
 		}
 	}
 }

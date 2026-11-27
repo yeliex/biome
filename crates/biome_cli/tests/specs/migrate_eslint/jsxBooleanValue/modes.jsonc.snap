@@ -8,15 +8,15 @@ expression: modes.jsonc
 {
 	"overrides": [
 		{
-			"files": ["explicit/*.jsx"],
+			"files": ["implicit/*.jsx"],
 			"rules": { "react/jsx-boolean-value": "error" }
 		},
 		{
-			"files": ["implicit/*.jsx"],
-			"rules": { "react/jsx-boolean-value": ["warn", "never"] }
+			"files": ["explicit/*.jsx"],
+			"rules": { "react/jsx-boolean-value": ["warn", "always"] }
 		}
 	],
-	"rules": { "react/jsx-boolean-value": ["warn", "always"] }
+	"rules": { "react/jsx-boolean-value": ["warn", "never"] }
 }
 
 ```
@@ -38,26 +38,26 @@ expression: modes.jsonc
 			"style": {
 				"useConsistentBooleanProps": {
 					"level": "warn",
-					"options": { "mode": "explicit" }
+					"options": { "mode": "implicit" }
 				}
 			}
 		}
 	},
 	"overrides": [
 		{
-			"includes": ["explicit/*.jsx"],
+			"includes": ["implicit/*.jsx"],
 			"linter": {
 				"rules": { "style": { "useConsistentBooleanProps": "error" } }
 			}
 		},
 		{
-			"includes": ["implicit/*.jsx"],
+			"includes": ["explicit/*.jsx"],
 			"linter": {
 				"rules": {
 					"style": {
 						"useConsistentBooleanProps": {
 							"level": "warn",
-							"options": { "mode": "implicit" }
+							"options": { "mode": "explicit" }
 						}
 					}
 				}

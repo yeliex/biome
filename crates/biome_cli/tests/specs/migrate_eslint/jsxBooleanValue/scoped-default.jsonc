@@ -1,0 +1,13 @@
+{
+  "biome": {
+    "linter": { "rules": { "style": {
+      "useConsistentBooleanProps": { "level": "warn", "options": { "mode": "explicit" } }
+    } } }
+  },
+  "eslint": {
+    "overrides": [
+      { "files": ["src/explicit/*.jsx"], "rules": { "react/jsx-boolean-value": ["warn", "always"] } },
+      { "files": ["src/**/*.jsx"], "rules": { "react/jsx-boolean-value": "error" } }
+    ]
+  }
+}

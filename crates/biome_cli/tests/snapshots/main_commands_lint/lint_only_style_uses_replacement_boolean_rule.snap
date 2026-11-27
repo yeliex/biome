@@ -5,7 +5,7 @@ expression: redactor(content)
 ## Command
 
 ```shell
-biome lint --only=style --write props.jsx
+biome lint --only=style props.jsx
 ```
 
 ## `biome.json`
@@ -28,7 +28,7 @@ biome lint --only=style --write props.jsx
 ## `props.jsx`
 
 ```jsx
-<Foo enabled={true} />;
+<Foo enabled={true} checked />;
 ```
 
 # Emitted Messages
@@ -38,13 +38,13 @@ props.jsx:1:6 lint/style/useConsistentBooleanProps  FIXABLE  ━━━━━━�
 
   ! This JSX attribute already implies true when written without a value.
   
-  > 1 │ <Foo enabled={true} />;
+  > 1 │ <Foo enabled={true} checked />;
       │      ^^^^^^^^^^^^^^
   
   i Safe fix: Remove the explicit true value.
   
-    1 │ <Foo·enabled={true}·/>;
-      │             -------    
+    1 │ <Foo·enabled={true}·checked·/>;
+      │             -------            
 
 ```
 

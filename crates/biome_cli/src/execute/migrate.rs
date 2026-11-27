@@ -10,7 +10,7 @@ use biome_console::{Console, ConsoleExt, markup};
 use biome_deserialize::Merge;
 use biome_deserialize::json::deserialize_from_json_ast;
 use biome_diagnostics::{
-    Category, Diagnostic, LogCategory, PrintDiagnostic, Severity, Visit, category,
+    Category, Diagnostic, DiagnosticExt, LogCategory, PrintDiagnostic, Severity, Visit, category,
 };
 use biome_fs::{BiomePath, ConfigName, OpenOptions};
 use biome_json_parser::{JsonParserOptions, parse_json_with_cache};
@@ -159,6 +159,7 @@ impl Diagnostic for MigrationResultDiagnostic {
 enum MigrationFileResult {
     Migrated,
     NeedsMigration,
+    NeedsManualMigration,
     NoMigrationNeeded,
     HasErrors,
 }
@@ -168,6 +169,9 @@ impl biome_console::fmt::Display for MigrationFileResult {
         match self {
             Self::Migrated => fmt.write_markup(markup! { "configuration successfully migrated." }),
             Self::NeedsMigration => fmt.write_markup(markup! { "configuration needs migration." }),
+            Self::NeedsManualMigration => {
+                fmt.write_markup(markup! { "configuration needs manual migration." })
+            }
             Self::NoMigrationNeeded => fmt.write_markup(markup! { "no migration needed." }),
             Self::HasErrors => fmt.write_markup(markup! { "migration failed due to errors." }),
         }
@@ -477,7 +481,8 @@ fn migrate_file(payload: MigrateFile) -> Result<MigrationFileResult, CliDiagnost
                             || path.starts_with(ConfigName::biome_jsonc())
                     })
             });
-            loop {
+            let needs_manual_migration = loop {
+                let mut warnings = Vec::new();
                 let (action, _) = migrate_configuration(
                     &tree,
                     AnalysisFilter::default(),
@@ -486,6 +491,11 @@ fn migrate_file(payload: MigrateFile) -> Result<MigrationFileResult, CliDiagnost
                     |signal| {
                         if let Some(action) = signal.actions(ActionFilter::rule_fix()).next() {
                             return ControlFlow::Break(action);
+                        }
+                        if let Some(diagnostic) = signal.diagnostic()
+                            && diagnostic.category() == Some(category!("configuration"))
+                        {
+                            warnings.push(diagnostic);
                         }
                         ControlFlow::Continue(())
                     },
@@ -510,10 +520,21 @@ fn migrate_file(payload: MigrateFile) -> Result<MigrationFileResult, CliDiagnost
                         }
                     }
                     None => {
-                        break;
+                        if warnings.is_empty() {
+                            break false;
+                        }
+                        let source = tree.to_string();
+                        for warning in warnings {
+                            let warning = warning
+                                .with_severity(Severity::Warning)
+                                .with_file_path(configuration_file_path.as_str())
+                                .with_file_source_code(source.as_str());
+                            console.error(markup! {{PrintDiagnostic::simple(&warning)}});
+                        }
+                        break true;
                     }
                 }
-            }
+            };
 
             let new_configuration_content = tree.to_string();
             if biome_config_content != new_configuration_content {
@@ -533,7 +554,11 @@ fn migrate_file(payload: MigrateFile) -> Result<MigrationFileResult, CliDiagnost
                         inline_config: None,
                     })?;
                     configuration_file.set_content(printed.as_code().as_bytes())?;
-                    Ok(MigrationFileResult::Migrated)
+                    Ok(if needs_manual_migration {
+                        MigrationFileResult::NeedsManualMigration
+                    } else {
+                        MigrationFileResult::Migrated
+                    })
                 } else {
                     let file_name = configuration_file_path.to_string();
                     let diagnostic = MigrateDiffDiagnostic {
@@ -546,6 +571,8 @@ fn migrate_file(payload: MigrateFile) -> Result<MigrationFileResult, CliDiagnost
                     console.error(markup! {{PrintDiagnostic::simple(&diagnostic)}});
                     Ok(MigrationFileResult::NeedsMigration)
                 }
+            } else if needs_manual_migration {
+                Ok(MigrationFileResult::NeedsManualMigration)
             } else {
                 console.log(markup! {
                     <Info>
